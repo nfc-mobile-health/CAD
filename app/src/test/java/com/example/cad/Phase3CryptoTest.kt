@@ -1,73 +1,72 @@
 package com.example.cad
 
 import com.example.cad.crypto.CadCrypto
+import com.example.cad.crypto.SecureSession
 import com.example.cad.crypto.TestPki
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
+import com.example.cad.protocol.Apdu
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
-import javax.crypto.AEADBadTagException
 
+/** Checks every primitive against vectors made by gen_vectors.py from mcard_cad.py. */
 class Phase3CryptoTest {
+    private fun h(s: String) = CadCrypto.hex(s)
+    private val v = GoldenVectors
+    private val ca = CadCrypto.publicKey(h(TestPki.CA_MODULUS))
 
     @Test
-    fun certificatesVerifyAgainstRootCa() {
-        val ca = CadCrypto.parseCertificate(TestPki.CA_CERT_PEM)
-        val cadCert = CadCrypto.parseCertificate(TestPki.CAD_CERT_PEM)
-        val mcardCert = CadCrypto.parseCertificate(TestPki.MCARD_CERT_PEM)
-
-        assertTrue(CadCrypto.verify(cadCert, ca))
-        assertTrue(CadCrypto.verify(mcardCert, ca))
-
-        // CA self-verification
-        assertTrue(CadCrypto.verify(ca, ca))
+    fun kdfMatchesReference() {
+        assertArrayEquals(h(v.KENC), CadCrypto.kdf(1, h(v.HTK), h(v.N1), h(v.N2)))
+        assertArrayEquals(h(v.KMAC), CadCrypto.kdf(2, h(v.HTK), h(v.N1), h(v.N2)))
     }
 
     @Test
-    fun rsaEncryptionAndDecryptionRoundTrip() {
-        val cadCert = CadCrypto.parseCertificate(TestPki.CAD_CERT_PEM)
-        val cadKey = CadCrypto.parsePrivateKey(TestPki.CAD_KEY_PEM)
-
-        val plaintext = "Hello SecureXfer Phase 3".toByteArray(Charsets.UTF_8)
-        val encrypted = CadCrypto.encryptRsa(plaintext, cadCert.publicKey)
-        assertEquals(256, encrypted.size) // RSA-2048 produces 256 bytes
-
-        val decrypted = CadCrypto.decryptRsa(encrypted, cadKey)
-        assertEquals("Hello SecureXfer Phase 3", String(decrypted, Charsets.UTF_8))
+    fun cmacMatchesReferenceForEmptyFullAndPartialBlocks() {
+        val msg = h(v.CMAC_MSG_40)
+        assertArrayEquals(h(v.CMAC_0), CadCrypto.cmac(h(v.KMAC), msg.copyOf(0)))
+        assertArrayEquals(h(v.CMAC_16), CadCrypto.cmac(h(v.KMAC), msg.copyOf(16)))
+        assertArrayEquals(h(v.CMAC_40), CadCrypto.cmac(h(v.KMAC), msg))
     }
 
     @Test
-    fun nonceIncrementFunctionsCorrectly() {
-        val nonce = byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x05)
-        val inc = CadCrypto.incrementNonce(nonce)
-        assertEquals(0x06.toByte(), inc.last())
+    fun secureFramesMatchReference() {
+        val s = SecureSession(h(v.KENC), h(v.KMAC))
+        val f1 = s.wrap(Apdu.GET_INFO)
+        assertArrayEquals(Apdu.secureApdu(h(v.CMD_GET_INFO_CTR1)), f1)
+        assertArrayEquals(h(v.REPLY_INFO_CTR1_PLAIN), s.unwrap(Apdu.response(h(v.REPLY_INFO_CTR1))))
+        assertArrayEquals(Apdu.secureApdu(h(v.CMD_ADD_RECORD_P1_01_CTR2)), s.wrap(Apdu.addRecord(h(v.MAX_BLOB))))
+    }
 
-        // Rollover byte
-        val nonceOverflow = byteArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0xFF.toByte())
-        val incOverflow = CadCrypto.incrementNonce(nonceOverflow)
-        assertEquals(0x02.toByte(), incOverflow[14])
-        assertEquals(0x00.toByte(), incOverflow[15])
+    @Test(expected = SecurityException::class)
+    fun tamperedReplyIsRejected() {
+        val s = SecureSession(h(v.KENC), h(v.KMAC))
+        s.wrap(Apdu.GET_INFO)
+        val bad = h(v.REPLY_INFO_CTR1)
+        bad[0] = (bad[0].toInt() xor 1).toByte()
+        s.unwrap(Apdu.response(bad))
     }
 
     @Test
-    fun aesGcmEncryptDecryptAndTamperDetection() {
-        val sessionKey = CadCrypto.generateSessionKey(16)
-        val data = "Medical Record Secret Payload".toByteArray(Charsets.UTF_8)
+    fun oaepDecryptsReferenceCiphertext() {
+        val key = CadCrypto.parsePrivateKey(TestPki.CAD_KEY_PEM)
+        assertArrayEquals(h(v.OAEP_SECRET), CadCrypto.decryptRsa(h(v.OAEP_TO_CAD), key))
+    }
 
-        val envelope = CadCrypto.encryptAesGcm(data, sessionKey)
-        // 12 bytes IV + data length + 16 bytes tag
-        assertEquals(12 + data.size + 16, envelope.size)
+    @Test
+    fun compactCertificateChecksRoleAndSignature() {
+        val card = h(v.CARD_CERT)
+        assertNotNull(CadCrypto.parseCert(card, ca, CadCrypto.ROLE_CARD))
+        assertNotNull(CadCrypto.parseCert(h(TestPki.CAD_CERT), ca, CadCrypto.ROLE_CAD))
+        assertNull("wrong role", CadCrypto.parseCert(h(TestPki.CAD_CERT), ca, CadCrypto.ROLE_CARD))
+        assertNull("bad signature", CadCrypto.parseCert(card.copyOf().also { it[529] = (it[529] + 1).toByte() }, ca, CadCrypto.ROLE_CARD))
+        assertNull("modulus swapped", CadCrypto.parseCert(card.copyOf().also { it[100] = (it[100] + 1).toByte() }, ca, CadCrypto.ROLE_CARD))
+        assertNull("short", CadCrypto.parseCert(card.copyOf(529), ca, CadCrypto.ROLE_CARD))
+    }
 
-        val decrypted = CadCrypto.decryptAesGcm(envelope, sessionKey)
-        assertEquals("Medical Record Secret Payload", String(decrypted, Charsets.UTF_8))
-
-        // Tamper with ciphertext by flipping 1 bit
-        val tampered = envelope.copyOf()
-        tampered[15] = (tampered[15].toInt() xor 0x01).toByte()
-
-        assertThrows(AEADBadTagException::class.java) {
-            CadCrypto.decryptAesGcm(tampered, sessionKey)
-        }
+    @Test
+    fun nonceIncrementCarries() {
+        assertArrayEquals(ByteArray(16), CadCrypto.incrementNonce(ByteArray(16) { 0xFF.toByte() }))
+        assertArrayEquals(ByteArray(16).also { it[14] = 1 }, CadCrypto.incrementNonce(ByteArray(16).also { it[15] = 0xFF.toByte() }))
     }
 }

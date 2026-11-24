@@ -14,6 +14,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Phase2ProtocolTest {
+    // the card refuses ADD_RECORD (6985) until basic info is written
+    private val basicInfo = hexToBytes("104C67450741562D323034310A41736861205665726D61")
+
 
     private val v1Hex = "3D0E3F6C044E313031503C46500C466576657220322064617973"
     private val v2Hex = "240E3F49044E31303148"
@@ -91,7 +94,7 @@ class Phase2ProtocolTest {
 
     @Test
     fun testAddRecordAndDuplicateDetection() = runTest {
-        val transport = InMemoryCardTransport()
+        val transport = InMemoryCardTransport(basicInfo)
         val reader = MCardReader(transport)
         val v1 = hexToBytes(v1Hex)
 
@@ -106,7 +109,7 @@ class Phase2ProtocolTest {
 
     @Test
     fun testWriteAndVerify() = runTest {
-        val transport = InMemoryCardTransport()
+        val transport = InMemoryCardTransport(basicInfo)
         val reader = MCardReader(transport)
         val v1 = hexToBytes(v1Hex)
 
@@ -116,7 +119,7 @@ class Phase2ProtocolTest {
 
     @Test
     fun testEvictionTwelveRecordsLeavesTen() = runTest {
-        val transport = InMemoryCardTransport()
+        val transport = InMemoryCardTransport(basicInfo)
         val reader = MCardReader(transport)
 
         val records = (1..12).map { i ->

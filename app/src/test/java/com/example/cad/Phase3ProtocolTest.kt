@@ -3,16 +3,17 @@ package com.example.cad
 import com.example.cad.crypto.AuthenticationException
 import com.example.cad.crypto.CadCrypto
 import com.example.cad.crypto.CardLockedException
-import com.example.cad.crypto.SecureSession
 import com.example.cad.crypto.TestPki
 import com.example.cad.nfc.InMemoryCardTransport
 import com.example.cad.nfc.MCardReader
+import com.example.cad.protocol.Apdu
 import com.example.cad.protocol.BloodGroup
 import com.example.cad.protocol.Gender
 import com.example.cad.protocol.PatientBasicInfo
 import com.example.cad.protocol.RecordCodec
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -36,7 +37,7 @@ class Phase3ProtocolTest {
         val session = reader.authenticate()
         assertNotNull(session)
         assertNotNull(reader.activeSession)
-        assertEquals(16, session.htk.size)
+        assertTrue(transport.sessionOpen)
 
         // Read patient over secure channel
         val patient = reader.readPatient()
@@ -121,7 +122,7 @@ class Phase3ProtocolTest {
         // Create transport with fake key
         val transport = InMemoryCardTransport(
             basicInfo = sampleBasicInfoBlock,
-            cardPrivateKey = fakeKeyPair.private,
+            cardKey = fakeKeyPair.private,
             requireSecureSession = true
         )
         val reader = MCardReader(transport)
@@ -133,6 +134,42 @@ class Phase3ProtocolTest {
         } catch (_: AuthenticationException) {
             // Expected
         }
+    }
+
+    @Test
+    fun cardPresentingCadCertificateFailsAuthentication() = runBlocking {
+        // role check: a valid CA-signed certificate with role 01 (CAD) must not pass as an mCard
+        val transport = InMemoryCardTransport(sampleBasicInfoBlock, cardCert = CadCrypto.hex(TestPki.CAD_CERT))
+        try {
+            MCardReader(transport).authenticate()
+            fail("Expected AuthenticationException for a CAD certificate presented by the card")
+        } catch (_: AuthenticationException) {
+        }
+    }
+
+    @Test
+    fun tamperedSecureCommandEndsSession() = runBlocking {
+        val transport = InMemoryCardTransport(sampleBasicInfoBlock, requireSecureSession = true)
+        val reader = MCardReader(transport)
+        val session = reader.authenticate()
+        val frame = session.wrap(Apdu.GET_INFO)
+        frame[6] = (frame[6].toInt() xor 1).toByte()
+        assertEquals(Apdu.SW_SM_ERROR, Apdu.status(transport.exchange(frame)))
+        assertFalse(transport.sessionOpen)
+        try {
+            reader.readPatient()
+            fail("Expected CardLockedException after the card ended the session")
+        } catch (_: CardLockedException) {
+        }
+    }
+
+    @Test
+    fun fullCardKeepsTenNewestWhenCadSaves() = runBlocking {
+        val transport = InMemoryCardTransport(sampleBasicInfoBlock, requireSecureSession = true)
+        val reader = MCardReader(transport)
+        reader.authenticate()
+        for (i in 1..11) assertTrue(reader.writeAndVerify(byteArrayOf(0x24, i.toByte())))
+        assertEquals(10, reader.readAllRecords().size)
     }
 
     private fun hexToBytes(hex: String): ByteArray {
