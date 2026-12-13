@@ -27,6 +27,7 @@ import java.time.Instant
 sealed interface CadScreen {
     data object Home : CadScreen
     data object Scan : CadScreen
+    data object Register : CadScreen
     data class PatientFound(val patient: PatientBasicInfo) : CadScreen
     data class VitalsForm(val patient: PatientBasicInfo) : CadScreen
     data class ReviewNote(
@@ -309,6 +310,10 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun exitFlow(patient: PatientBasicInfo) {
         _formState.value = VitalsFormState()
         _screen.value = CadScreen.PatientFound(patient)
+    }
+
+    fun openRegister() {
+        _screen.value = CadScreen.Register
     }
 
     fun navigateToHome() {

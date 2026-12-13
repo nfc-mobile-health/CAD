@@ -40,21 +40,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cad.R
+import com.example.cad.crypto.Registration
 import com.example.cad.protocol.BasicInfoCodec
 import com.example.cad.protocol.BloodGroup
 import com.example.cad.protocol.Gender
@@ -63,6 +68,7 @@ import com.example.cad.protocol.PatientBasicInfo
 import com.example.cad.protocol.RecordCodec
 import com.example.cad.ui.theme.MapleColors
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 enum class FlowStep(val stepIndex: Int) {
     Scan(0), Vitals(1), Save(2)
@@ -82,7 +88,9 @@ fun CadApp(viewModel: ScanViewModel) {
             seenToday = seenToday,
             pendingCount = pendingCount,
             onScan = viewModel::startScan,
+            onRegister = viewModel::openRegister,
         )
+        CadScreen.Register -> RegisterScreen(onDone = viewModel::navigateToHome)
         CadScreen.Scan -> ScanScreen(
             state = scanState,
             onCancel = viewModel::cancelScan,
@@ -234,6 +242,7 @@ private fun HomeScreen(
     seenToday: List<PatientBasicInfo>,
     pendingCount: Int,
     onScan: () -> Unit,
+    onRegister: () -> Unit,
 ) = Screen {
     Text(stringResource(R.string.home_title), style = MaterialTheme.typography.headlineLarge)
     Spacer(Modifier.height(20.dp))
@@ -282,6 +291,73 @@ private fun HomeScreen(
             }
         }
     }
+    val context = LocalContext.current
+    if (remember { Registration.cert(context) == null }) {
+        Spacer(Modifier.height(12.dp))
+        TextButton(onRegister, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+            Text(stringResource(R.string.register_this_phone), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+// ── Register Screen (operator, at a registration spot) ───────────────────
+
+@Composable
+private fun RegisterScreen(onDone: () -> Unit) = Screen {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var server by remember { mutableStateOf("") }
+    var deviceId by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Text(stringResource(R.string.register_this_phone), style = MaterialTheme.typography.headlineLarge)
+    Spacer(Modifier.height(8.dp))
+    Text(stringResource(R.string.register_help), style = MaterialTheme.typography.bodyMedium)
+    RegisterField(R.string.label_server, server, { server = it }, KeyboardType.Uri)
+    RegisterField(R.string.label_device_id, deviceId, { deviceId = it.take(16) }, KeyboardType.Ascii)
+    RegisterField(R.string.label_admin_token, token, { token = it }, KeyboardType.Password, PasswordVisualTransformation())
+    Spacer(Modifier.height(16.dp))
+    when {
+        busy -> Text(stringResource(R.string.register_busy), style = MaterialTheme.typography.bodyMedium)
+        error != null -> Text(error!!, style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.error))
+    }
+    Spacer(Modifier.height(16.dp))
+    PrimaryAction(R.string.btn_register) {
+        if (busy) return@PrimaryAction
+        busy = true
+        error = null
+        scope.launch {
+            runCatching { Registration.register(context, server, token, deviceId.trim()) }
+                .onSuccess { onDone() }
+                .onFailure { error = it.message ?: it.toString(); busy = false }
+        }
+    }
+    TextButton(onDone, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        Text(stringResource(R.string.btn_back), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun RegisterField(
+    @StringRes label: Int,
+    value: String,
+    onChange: (String) -> Unit,
+    keyboard: KeyboardType,
+    visual: VisualTransformation = VisualTransformation.None,
+) {
+    Spacer(Modifier.height(12.dp))
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(stringResource(label)) },
+        modifier = Modifier.fillMaxWidth(),
+        visualTransformation = visual,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        shape = RoundedCornerShape(16.dp),
+        singleLine = true,
+    )
 }
 
 // ── 2. Scan Screen ──────────────────────────────────────────────────────

@@ -94,4 +94,12 @@
     <string name="past_notes_tap_prompt">इतिहास पढ़ने के लिए फ़ोन को कार्ड के पास रखें।</string>
     <string name="written_by">%1$s द्वारा दर्ज</string>
     <string name="btn_back">वापस</string>
+
+    <string name="register_this_phone">इस फ़ोन को रजिस्टर करें</string>
+    <string name="register_help">रजिस्ट्रेशन केंद्र के स्टाफ़ के लिए। यह फ़ोन अपनी कुंजी बनाता है और उसके लिए प्रमाणपत्र लेता है।</string>
+    <string name="label_server">सर्वर का पता, जैसे https://tca.example.org</string>
+    <string name="label_device_id">डिवाइस आईडी, 16 अक्षरों तक</string>
+    <string name="label_admin_token">एडमिन टोकन</string>
+    <string name="register_busy">इस फ़ोन की कुंजी बन रही है और रजिस्टर हो रहा है। इसमें 15 सेकंड तक लग सकते हैं।</string>
+    <string name="btn_register">रजिस्टर करें</string>
 </resources>

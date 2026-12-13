@@ -94,4 +94,12 @@
     <string name="past_notes_tap_prompt">Hold phone against the card to read history.</string>
     <string name="written_by">Written by %1$s</string>
     <string name="btn_back">Back</string>
+
+    <string name="register_this_phone">Register this phone</string>
+    <string name="register_help">For staff at a registration spot. This phone makes its own key and gets a certificate for it.</string>
+    <string name="label_server">Server address, like https://tca.example.org</string>
+    <string name="label_device_id">Device ID, up to 16 characters</string>
+    <string name="label_admin_token">Admin token</string>
+    <string name="register_busy">Making this phone\'s key and registering it. This can take up to 15 seconds.</string>
+    <string name="btn_register">Register</string>
 </resources>
