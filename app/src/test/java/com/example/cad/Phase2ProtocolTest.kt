@@ -96,7 +96,7 @@ class Phase2ProtocolTest {
     @Test
     fun testAddRecordAndDuplicateDetection() = runTest {
         val transport = InMemoryCardTransport(basicInfo)
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
         val v1 = hexToBytes(v1Hex)
 
         val res1 = reader.addRecord(v1)
@@ -111,7 +111,7 @@ class Phase2ProtocolTest {
     @Test
     fun testWriteAndVerify() = runTest {
         val transport = InMemoryCardTransport(basicInfo)
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
         val v1 = hexToBytes(v1Hex)
 
         val ok = reader.writeAndVerify(v1, BasicInfoCodec.decode(basicInfo))
@@ -121,7 +121,7 @@ class Phase2ProtocolTest {
     @Test
     fun testEvictionTwelveRecordsLeavesTen() = runTest {
         val transport = InMemoryCardTransport(basicInfo)
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
 
         val records = (1..12).map { i ->
             RecordCodec.encode(

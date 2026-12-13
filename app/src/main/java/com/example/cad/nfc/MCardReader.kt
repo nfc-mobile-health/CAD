@@ -3,7 +3,6 @@ package com.example.cad.nfc
 import com.example.cad.crypto.CadCrypto
 import com.example.cad.crypto.CardLockedException
 import com.example.cad.crypto.SecureSession
-import com.example.cad.crypto.TestPki
 import com.example.cad.protocol.Apdu
 import com.example.cad.protocol.BasicInfoCodec
 import com.example.cad.protocol.PatientBasicInfo
@@ -15,10 +14,9 @@ class WrongPatientException : RuntimeException("Card belongs to a different pati
 
 class MCardReader(
     private val transport: CardTransport,
-    // the test PKI defaults serve the unit tests; the app passes its registered cert and key and the trusted CA
-    private val cadCert: ByteArray = CadCrypto.hex(TestPki.CAD_CERT),
-    private val cadKey: PrivateKey = CadCrypto.parsePrivateKey(TestPki.CAD_KEY_PEM),
-    private val caKey: PublicKey = CadCrypto.publicKey(CadCrypto.hex(TestPki.CA_MODULUS)),
+    private val cadCert: ByteArray,
+    private val cadKey: PrivateKey,
+    private val caKey: PublicKey = CadCrypto.publicKey(CadCrypto.hex(CadCrypto.CA_MODULUS)),
 ) {
     var activeSession: SecureSession? = null
 

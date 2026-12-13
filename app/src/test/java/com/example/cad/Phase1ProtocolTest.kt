@@ -28,7 +28,7 @@ class Phase1ProtocolTest {
 
     @Test
     fun fakeCardReadsTheSpecificationVector() = runTest {
-        val patient = MCardReader(InMemoryCardTransport(asha)).readPatient()
+        val patient = testReader(InMemoryCardTransport(asha)).readPatient()
         assertEquals("Asha Verma", patient.name)
     }
 

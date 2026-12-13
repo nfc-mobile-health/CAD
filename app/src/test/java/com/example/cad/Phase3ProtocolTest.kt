@@ -34,7 +34,7 @@ class Phase3ProtocolTest {
             basicInfo = sampleBasicInfoBlock,
             requireSecureSession = true
         )
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
 
         // Authenticate (5-message flow)
         val session = reader.authenticate()
@@ -57,7 +57,7 @@ class Phase3ProtocolTest {
             basicInfo = sampleBasicInfoBlock,
             requireSecureSession = true
         )
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
 
         // Do NOT authenticate; try readPatient()
         try {
@@ -74,7 +74,7 @@ class Phase3ProtocolTest {
             basicInfo = sampleBasicInfoBlock,
             requireSecureSession = true
         )
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
         reader.authenticate()
 
         // Write V1 record blob
@@ -94,7 +94,7 @@ class Phase3ProtocolTest {
             basicInfo = sampleBasicInfoBlock,
             requireSecureSession = true
         )
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
         reader.authenticate()
 
         // Write 12 records R1..R12
@@ -128,7 +128,7 @@ class Phase3ProtocolTest {
             cardKey = fakeKeyPair.private,
             requireSecureSession = true
         )
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
 
         // Authenticate must fail because card cert won't match Root CA or decrypt
         try {
@@ -142,9 +142,9 @@ class Phase3ProtocolTest {
     @Test
     fun cardPresentingCadCertificateFailsAuthentication() = runBlocking {
         // role check: a valid CA-signed certificate with role 01 (CAD) must not pass as an mCard
-        val transport = InMemoryCardTransport(sampleBasicInfoBlock, cardCert = CadCrypto.hex(TestPki.CAD_CERT))
+        val transport = InMemoryCardTransport(sampleBasicInfoBlock, cardCert = CadCrypto.hex(GoldenVectors.CAD_CERT))
         try {
-            MCardReader(transport).authenticate()
+            testReader(transport).authenticate()
             fail("Expected AuthenticationException for a CAD certificate presented by the card")
         } catch (_: AuthenticationException) {
         }
@@ -153,7 +153,7 @@ class Phase3ProtocolTest {
     @Test
     fun tamperedSecureCommandEndsSession() = runBlocking {
         val transport = InMemoryCardTransport(sampleBasicInfoBlock, requireSecureSession = true)
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
         val session = reader.authenticate()
         val frame = session.wrap(Apdu.GET_INFO)
         frame[6] = (frame[6].toInt() xor 1).toByte()
@@ -169,7 +169,7 @@ class Phase3ProtocolTest {
     @Test
     fun fullCardKeepsTenNewestWhenCadSaves() = runBlocking {
         val transport = InMemoryCardTransport(sampleBasicInfoBlock, requireSecureSession = true)
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
         reader.authenticate()
         for (i in 1..11) assertTrue(reader.writeAndVerify(byteArrayOf(0x24, i.toByte()), asha))
         assertEquals(10, reader.readAllRecords().size)
@@ -178,7 +178,7 @@ class Phase3ProtocolTest {
     @Test
     fun saveToADifferentPatientsCardWritesNothing() = runBlocking {
         val transport = InMemoryCardTransport(sampleBasicInfoBlock, requireSecureSession = true)
-        val reader = MCardReader(transport)
+        val reader = testReader(transport)
         reader.authenticate()
         val someoneElse = asha.copy(patientId = "AV-2042")
         try {

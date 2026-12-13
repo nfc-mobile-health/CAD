@@ -49,7 +49,7 @@ class Phase3CryptoTest {
 
     @Test
     fun oaepDecryptsReferenceCiphertext() {
-        val key = CadCrypto.parsePrivateKey(TestPki.CAD_KEY_PEM)
+        val key = CadCrypto.parsePrivateKey(GoldenVectors.CAD_KEY_PEM)
         assertArrayEquals(h(v.OAEP_SECRET), CadCrypto.decryptRsa(h(v.OAEP_TO_CAD), key))
     }
 
@@ -57,8 +57,8 @@ class Phase3CryptoTest {
     fun compactCertificateChecksRoleAndSignature() {
         val card = h(v.CARD_CERT)
         assertNotNull(CadCrypto.parseCert(card, ca, CadCrypto.ROLE_CARD))
-        assertNotNull(CadCrypto.parseCert(h(TestPki.CAD_CERT), ca, CadCrypto.ROLE_CAD))
-        assertNull("wrong role", CadCrypto.parseCert(h(TestPki.CAD_CERT), ca, CadCrypto.ROLE_CARD))
+        assertNotNull(CadCrypto.parseCert(h(GoldenVectors.CAD_CERT), ca, CadCrypto.ROLE_CAD))
+        assertNull("wrong role", CadCrypto.parseCert(h(GoldenVectors.CAD_CERT), ca, CadCrypto.ROLE_CARD))
         assertNull("bad signature", CadCrypto.parseCert(card.copyOf().also { it[529] = (it[529] + 1).toByte() }, ca, CadCrypto.ROLE_CARD))
         assertNull("modulus swapped", CadCrypto.parseCert(card.copyOf().also { it[100] = (it[100] + 1).toByte() }, ca, CadCrypto.ROLE_CARD))
         assertNull("short", CadCrypto.parseCert(card.copyOf(529), ca, CadCrypto.ROLE_CARD))
