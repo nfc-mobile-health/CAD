@@ -4,7 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.widget.Button
+import android.widget.Switch
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.nursingdevice.connections.StoragePermission
 import com.google.android.material.button.MaterialButton
@@ -25,16 +27,28 @@ class MainActivity : BaseActivity() {
         fetchEntireHistoryButton = findViewById(R.id.fetchEntireHistoryBtn)
         val scanPatientTagButton = findViewById<Button>(R.id.ScanPatientTagButton)
         val getPatientBtn = findViewById<Button>(R.id.getPatientBtn)
+        val transportSwitch = findViewById<Switch>(R.id.transportModeSwitch)
+        transportSwitch.isChecked = TransferModeStore.isWifiDirect(this)
+        transportSwitch.setOnCheckedChangeListener { _, checked ->
+            TransferModeStore.setWifiDirect(this, checked)
+        }
 
         val fetchRecordBtn = findViewById<Button>(R.id.fetchRecordBtn)
         val viewFetchedBtn = findViewById<Button>(R.id.viewFetchedBtn)
 
         fetchRecordBtn.setOnClickListener {
-            startActivity(Intent(this, FetchRecordActivity::class.java))
+            if (TransferModeStore.isWifiDirect(this)) {
+                startActivity(Intent(this, WifiDirectTransferActivity::class.java).apply {
+                    putExtra(WifiDirectTransferActivity.EXTRA_DIRECTION, WifiDirectTransferActivity.DIRECTION_RECEIVE)
+                    putExtra(WifiDirectTransferActivity.EXTRA_PURPOSE, WifiDirectTransferActivity.PURPOSE_FETCH_RECORD)
+                })
+            } else {
+                startActivity(Intent(this, FetchRecordActivity::class.java))
+            }
         }
 
         fetchEntireHistoryButton.setOnClickListener {
-            startActivity(Intent(this, FetchEntireHistoryActivity::class.java))
+            showFetchHistorySourceDialog()
         }
 
         viewFetchedBtn.setOnClickListener {
@@ -51,12 +65,44 @@ class MainActivity : BaseActivity() {
         }
 
         scanPatientTagButton.setOnClickListener {
-            val intent = Intent(this, ReaderActivity::class.java)
-            startActivity(intent)
+            if (TransferModeStore.isWifiDirect(this)) {
+                startActivity(Intent(this, WifiDirectTransferActivity::class.java).apply {
+                    putExtra(WifiDirectTransferActivity.EXTRA_DIRECTION, WifiDirectTransferActivity.DIRECTION_RECEIVE)
+                    putExtra(WifiDirectTransferActivity.EXTRA_PURPOSE, WifiDirectTransferActivity.PURPOSE_SCAN_PATIENT)
+                })
+            } else {
+                val intent = Intent(this, ReaderActivity::class.java)
+                startActivity(intent)
+            }
         }
 
         getPatientBtn.setOnClickListener {
             startActivity(Intent(this, GetPatientActivity::class.java))
+        }
+    }
+
+    private fun showFetchHistorySourceDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Fetch entire history")
+            .setItems(arrayOf("Cloud", "mCard")) { _, which ->
+                when (which) {
+                    0 -> startActivity(Intent(this, FetchEntireHistoryActivity::class.java))
+                    1 -> startMCardHistoryFetch()
+                }
+            }
+            .show()
+    }
+
+    private fun startMCardHistoryFetch() {
+        if (TransferModeStore.isWifiDirect(this)) {
+            startActivity(Intent(this, WifiDirectTransferActivity::class.java).apply {
+                putExtra(WifiDirectTransferActivity.EXTRA_DIRECTION, WifiDirectTransferActivity.DIRECTION_RECEIVE)
+                putExtra(WifiDirectTransferActivity.EXTRA_PURPOSE, WifiDirectTransferActivity.PURPOSE_FETCH_HISTORY)
+            })
+        } else {
+            startActivity(Intent(this, ReaderActivity::class.java).apply {
+                putExtra(ReaderActivity.EXTRA_PURPOSE, ReaderActivity.PURPOSE_FETCH_HISTORY)
+            })
         }
     }
 
@@ -65,8 +111,6 @@ class MainActivity : BaseActivity() {
         val manager = NursePatientManager(this)
         SessionCache.loadPatient(manager.getPatient())
         SessionCache.setFetchedRecord(manager.getLatestFetchedRecord())
-        SessionCache.sessionHistory.clear()
-        SessionCache.sessionHistory.addAll(manager.getSessionRecords())
 
         val nurse = manager.getNurse()
         val nurseLabel = if (nurse.name.isNotEmpty()) "Nurse: ${nurse.name}" else "Not logged in"
@@ -96,7 +140,7 @@ class MainActivity : BaseActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == StoragePermission.REQUEST_CODE_STORAGE_PERMISSION) {
             Log.d("Storage permission", "Going for storage permission")
-            storagePermission!!.onRequestPermissionsResult(requestCode, permissions as Array<String?>, grantResults)
+            storagePermission!!.onRequestPermissionsResult(requestCode, permissions.copyOf(), grantResults)
         }
     }
 }

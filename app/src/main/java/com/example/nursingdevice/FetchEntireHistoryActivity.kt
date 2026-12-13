@@ -1,5 +1,6 @@
 package com.example.nursingdevice
 
+import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -7,13 +8,15 @@ import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
 
-class FetchEntireHistoryActivity : AppCompatActivity() {
+class FetchEntireHistoryActivity : Activity() {
 
     private lateinit var currentPathText: TextView
     private lateinit var statusText: TextView
@@ -23,6 +26,7 @@ class FetchEntireHistoryActivity : AppCompatActivity() {
     private lateinit var backButton: ImageButton
     private lateinit var adapter: HistoryBrowserAdapter
 
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val repo = CloudHistoryRepository()
     private val manager by lazy { NursePatientManager(this) }
 
@@ -59,7 +63,11 @@ class FetchEntireHistoryActivity : AppCompatActivity() {
 
         backButton.setOnClickListener { navigateBack() }
 
-        startFetch()
+        if (intent.getBooleanExtra(EXTRA_CACHED_ONLY, false)) {
+            showCachedHistory()
+        } else {
+            startFetch()
+        }
     }
 
     override fun onResume() {
@@ -67,6 +75,28 @@ class FetchEntireHistoryActivity : AppCompatActivity() {
         if (currentPatientId != null) {
             renderCurrentLevel()
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        activityScope.cancel()
+    }
+
+    private fun showCachedHistory() {
+        val patient = manager.getPatient()
+        if (patient == null || patient.patientId.isBlank() || patient.patientId == "N/A") {
+            statusText.text = "No patient scanned"
+            currentPathText.text = "/"
+            showEmptyState("Scan the Aggregator mCard first so we have a patient ID.")
+            progressBar.visibility = View.GONE
+            Toast.makeText(this, "Scan a patient card first", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        currentPatientId = patient.patientId
+        progressBar.visibility = View.GONE
+        statusText.text = "Showing mCard history"
+        renderCurrentLevel()
     }
 
     private fun startFetch() {
@@ -88,7 +118,7 @@ class FetchEntireHistoryActivity : AppCompatActivity() {
         emptyStateText.visibility = View.GONE
         recyclerView.visibility = View.GONE
 
-        lifecycleScope.launch {
+        activityScope.launch {
             repo.fetchEntireHistory(this@FetchEntireHistoryActivity, patient.patientId).fold(
                 onSuccess = {
                     progressBar.visibility = View.GONE
@@ -102,10 +132,15 @@ class FetchEntireHistoryActivity : AppCompatActivity() {
                 },
                 onFailure = { error ->
                     progressBar.visibility = View.GONE
-                    statusText.text = "Fetch failed"
-                    emptyStateText.visibility = View.VISIBLE
-                    emptyStateText.text = error.message ?: "Failed to fetch history"
-                    recyclerView.visibility = View.GONE
+                    if (manager.getCloudHistoryDates(patient.patientId).isNotEmpty()) {
+                        statusText.text = "Showing cached history"
+                        renderCurrentLevel()
+                    } else {
+                        statusText.text = "Fetch failed"
+                        emptyStateText.visibility = View.VISIBLE
+                        emptyStateText.text = error.message ?: "Failed to fetch history"
+                        recyclerView.visibility = View.GONE
+                    }
                     Toast.makeText(
                         this@FetchEntireHistoryActivity,
                         error.message ?: "Failed to fetch history",
@@ -179,5 +214,9 @@ class FetchEntireHistoryActivity : AppCompatActivity() {
         recyclerView.visibility = View.GONE
         emptyStateText.visibility = View.VISIBLE
         emptyStateText.text = message
+    }
+
+    companion object {
+        const val EXTRA_CACHED_ONLY = "cached_only"
     }
 }

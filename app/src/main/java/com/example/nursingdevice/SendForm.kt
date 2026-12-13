@@ -28,6 +28,7 @@ class SendForm : BaseActivity(), RecognitionListener {
     private lateinit var heartRateInput: EditText
     private lateinit var respiratoryRateInput: EditText
     private lateinit var temperatureInput: EditText
+    private lateinit var oxygenLevelInput: EditText
     private lateinit var generateButton: Button
     private lateinit var startVoiceBtn: Button
 
@@ -37,6 +38,7 @@ class SendForm : BaseActivity(), RecognitionListener {
     private lateinit var voiceHeartRateBtn: ImageButton
     private lateinit var voiceRespRateBtn: ImageButton
     private lateinit var voiceTempBtn: ImageButton
+    private lateinit var voiceOxygenLevelBtn: ImageButton
 
     private lateinit var formContainer: LinearLayout
     private lateinit var previewContainer: LinearLayout
@@ -61,6 +63,18 @@ class SendForm : BaseActivity(), RecognitionListener {
     private lateinit var speechIntent: Intent
     private var isListening = false
 
+    private enum class VoiceField {
+        DESCRIPTION,
+        MEDICATION
+    }
+
+    // Only one SpeechRecognizer session can be active at a time.
+    private var activeVoiceField: VoiceField? = null
+
+    // Incremented whenever listening is stopped so delayed callbacks from an
+    // older session cannot restart recognition.
+    private var voiceSessionId = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_send_form)
@@ -74,6 +88,7 @@ class SendForm : BaseActivity(), RecognitionListener {
         heartRateInput = findViewById(R.id.heartRateInput)
         respiratoryRateInput = findViewById(R.id.respiratoryRateInput)
         temperatureInput = findViewById(R.id.temperatureInput)
+        oxygenLevelInput = findViewById(R.id.oxygenLevelInput)
         generateButton = findViewById(R.id.generateButton)
         startVoiceBtn = findViewById(R.id.startVoiceBtn)
 
@@ -83,6 +98,7 @@ class SendForm : BaseActivity(), RecognitionListener {
         voiceHeartRateBtn = findViewById(R.id.voiceHeartRateBtn)
         voiceRespRateBtn = findViewById(R.id.voiceRespRateBtn)
         voiceTempBtn = findViewById(R.id.voiceTempBtn)
+        voiceOxygenLevelBtn = findViewById(R.id.voiceOxygenLevelBtn)
 
         formContainer = findViewById(R.id.formContainer)
         previewContainer = findViewById(R.id.previewContainer)
@@ -110,13 +126,14 @@ class SendForm : BaseActivity(), RecognitionListener {
             nurseIdInput.setText(savedNurse.id)
         }
 
-        // Only add editable fields to voice sequence (medication last — continuous mode)
+        // Voice sequence for standard fields. Description and Medication use independent continuous mode.
         voiceEnabledFields.clear()
         voiceEnabledFields.add(nurseIdInput)
         voiceEnabledFields.add(bpInput)
         voiceEnabledFields.add(heartRateInput)
         voiceEnabledFields.add(respiratoryRateInput)
         voiceEnabledFields.add(temperatureInput)
+        voiceEnabledFields.add(oxygenLevelInput)
         voiceEnabledFields.add(descriptionInput)
         voiceEnabledFields.add(medicationInput)
 
@@ -175,13 +192,63 @@ class SendForm : BaseActivity(), RecognitionListener {
             2 -> "Heart Rate"
             3 -> "Respiratory Rate"
             4 -> "Temperature"
-            5 -> "Description"
-            6 -> "Medication"
+            5 -> "Oxygen Level"
+            6 -> "Description"
+            7 -> "Medication"
             else -> "Field"
         }
     }
 
-    private fun isContinuousField(index: Int): Boolean = index == 5 || index == 6
+    private fun isContinuousField(index: Int): Boolean =
+        index == 6 || index == 7
+
+    private fun voiceFieldForIndex(index: Int): VoiceField? = when (index) {
+        6 -> VoiceField.DESCRIPTION
+        7 -> VoiceField.MEDICATION
+        else -> null
+    }
+
+    private fun buttonForVoiceField(field: VoiceField): ImageButton = when (field) {
+        VoiceField.DESCRIPTION -> voiceDescriptionBtn
+        VoiceField.MEDICATION -> voiceMedicationBtn
+    }
+
+    private fun setVoiceButtonState(field: VoiceField, listening: Boolean) {
+        val button = buttonForVoiceField(field)
+
+        if (listening) {
+            button.setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            button.contentDescription = "Stop ${field.name.lowercase()} voice input"
+        } else {
+            button.setImageResource(android.R.drawable.ic_btn_speak_now)
+            button.contentDescription = "Start ${field.name.lowercase()} voice input"
+        }
+    }
+
+    private fun stopActiveVoiceInput() {
+        val activeField = activeVoiceField ?: return
+
+        voiceSessionId++
+        isListening = false
+        activeVoiceField = null
+        setVoiceButtonState(activeField, false)
+
+        try {
+            speechRecognizer.stopListening()
+        } catch (_: Exception) {
+        }
+
+        try {
+            speechRecognizer.cancel()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopContinuousVoiceInput(field: VoiceField) {
+        if (activeVoiceField == field) {
+            stopActiveVoiceInput()
+        }
+    }
 
     private fun checkAudioPermission() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -195,46 +262,117 @@ class SendForm : BaseActivity(), RecognitionListener {
         voiceHeartRateBtn.setOnClickListener { startVoiceInputAtIndex(2) }
         voiceRespRateBtn.setOnClickListener { startVoiceInputAtIndex(3) }
         voiceTempBtn.setOnClickListener { startVoiceInputAtIndex(4) }
-        voiceDescriptionBtn.setOnClickListener { startVoiceInputAtIndex(5) }
-        voiceMedicationBtn.setOnClickListener { startVoiceInputAtIndex(6) }
+        voiceOxygenLevelBtn.setOnClickListener { startVoiceInputAtIndex(5) }
+        voiceDescriptionBtn.setOnClickListener {
+            if (activeVoiceField == VoiceField.DESCRIPTION) {
+                stopContinuousVoiceInput(VoiceField.DESCRIPTION)
+            } else {
+                startVoiceInputAtIndex(6)
+            }
+        }
+
+        voiceMedicationBtn.setOnClickListener {
+            if (activeVoiceField == VoiceField.MEDICATION) {
+                stopContinuousVoiceInput(VoiceField.MEDICATION)
+            } else {
+                startVoiceInputAtIndex(7)
+            }
+        }
     }
 
     private fun startVoiceInputAtIndex(index: Int) {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         if (index >= voiceEnabledFields.size) return
 
-        currentFieldIndex = index
-        voiceEnabledFields[index].requestFocus()
-        if (isContinuousField(index)) {
-            Toast.makeText(this, "Listening for ${getFieldName(index)}... say \"stop\" when done", Toast.LENGTH_LONG).show()
-        } else {
-            Toast.makeText(this, "Listening for ${getFieldName(index)}...", Toast.LENGTH_SHORT).show()
+        // Description and Medication have explicit, independent continuous
+        // sessions. Starting one stops the other first.
+        val requestedVoiceField = voiceFieldForIndex(index)
+        if (requestedVoiceField != null) {
+            if (activeVoiceField != null && activeVoiceField != requestedVoiceField) {
+                stopActiveVoiceInput()
+            }
+
+            activeVoiceField = requestedVoiceField
+            setVoiceButtonState(requestedVoiceField, true)
+        } else if (activeVoiceField != null) {
+            stopActiveVoiceInput()
         }
 
+        currentFieldIndex = index
+        voiceEnabledFields[index].requestFocus()
+
+        val sessionId = ++voiceSessionId
+
+        Toast.makeText(
+            this,
+            "Listening for ${getFieldName(index)}...",
+            Toast.LENGTH_SHORT
+        ).show()
+
         try {
+            speechRecognizer.cancel()
             speechRecognizer.startListening(speechIntent)
             isListening = true
         } catch (e: Exception) {
+            if (requestedVoiceField != null && activeVoiceField == requestedVoiceField) {
+                activeVoiceField = null
+                setVoiceButtonState(requestedVoiceField, false)
+            }
+            isListening = false
             Toast.makeText(this, "Error starting voice: ${e.message}", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun restartContinuousListening(field: VoiceField, delayMillis: Long = 500L) {
+        val sessionId = voiceSessionId
+
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (
+                sessionId == voiceSessionId &&
+                activeVoiceField == field &&
+                !isFinishing &&
+                !isDestroyed
+            ) {
+                startVoiceInputAtIndex(
+                    when (field) {
+                        VoiceField.DESCRIPTION -> 6
+                        VoiceField.MEDICATION -> 7
+                    }
+                )
+            }
+        }, delayMillis)
     }
 
     override fun onReadyForSpeech(params: Bundle?) {}
     override fun onBeginningOfSpeech() {}
     override fun onRmsChanged(rmsdB: Float) {}
     override fun onBufferReceived(buffer: ByteArray?) {}
-    override fun onEndOfSpeech() { isListening = false }
+    override fun onEndOfSpeech() {
+        isListening = false
+    }
+
     override fun onError(error: Int) {
         isListening = false
-        if (isContinuousField(currentFieldIndex) && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
-            // Continuous fields: keep listening through silence
-            Handler(Looper.getMainLooper()).postDelayed({
-                startVoiceInputAtIndex(currentFieldIndex)
-            }, 500)
+
+        val field = activeVoiceField
+        if (
+            field != null &&
+            (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+        ) {
+            // Keep Description and Medication listening until their explicit
+            // X button is pressed.
+            restartContinuousListening(field)
             return
         }
+
         if (error == SpeechRecognizer.ERROR_NO_MATCH) {
             Toast.makeText(this, "Didn't catch that, try again", Toast.LENGTH_SHORT).show()
+        }
+
+        if (field != null) {
+            activeVoiceField = null
+            setVoiceButtonState(field, false)
         }
     }
 
@@ -244,44 +382,29 @@ class SendForm : BaseActivity(), RecognitionListener {
             val spokenText = matches[0]
 
             if (currentFieldIndex < voiceEnabledFields.size) {
-                // Medication field: continuous listening until user says "stop"
-// Continuous fields (Description and Medication): listen until user says "stop"
-                if (isContinuousField(currentFieldIndex)) {
-                    if (spokenText.trim().equals("stop", ignoreCase = true)) {
-                        Toast.makeText(this, "${getFieldName(currentFieldIndex)} input done", Toast.LENGTH_SHORT).show()
-                        isListening = false
+                val continuousField = voiceFieldForIndex(currentFieldIndex)
 
-                        // Auto-advance to the next field (e.g., from Description to Medication)
-                        currentFieldIndex++
-                        if (currentFieldIndex < voiceEnabledFields.size) {
-                            Handler(Looper.getMainLooper()).postDelayed({
-                                startVoiceInputAtIndex(currentFieldIndex)
-                            }, 1000)
-                        } else {
-                            Toast.makeText(this, "All fields completed!", Toast.LENGTH_LONG).show()
-                            currentFieldIndex = 0
-                        }
-                        return
-                    }
-
+                if (continuousField != null && activeVoiceField == continuousField) {
                     val field = voiceEnabledFields[currentFieldIndex]
                     val existing = field.text.toString().trim()
+
                     if (existing.isEmpty()) {
                         field.setText(spokenText)
                     } else {
-                        field.setText("$existing, $spokenText")
+                        field.setText("$existing $spokenText")
                     }
+
                     field.setSelection(field.text.length)
                     Toast.makeText(this, "Added: $spokenText", Toast.LENGTH_SHORT).show()
 
-                    // Keep listening on the same field
-                    Handler(Looper.getMainLooper()).postDelayed({
-                        startVoiceInputAtIndex(currentFieldIndex)
-                    }, 500)
+                    // Continue listening to the same field until its X button
+                    // explicitly stops the session.
+                    restartContinuousListening(continuousField)
                     return
                 }
 
-                // All other fields: single input, then advance
+                // Existing sequential behavior for the other voice-enabled
+                // fields remains unchanged.
                 val field = voiceEnabledFields[currentFieldIndex]
                 val existing = field.text.toString().trim()
                 if (existing.isEmpty()) {
@@ -325,6 +448,7 @@ class SendForm : BaseActivity(), RecognitionListener {
         val heartRate = heartRateInput.text.toString().trim()
         val respiratoryRate = respiratoryRateInput.text.toString().trim()
         val temperature = temperatureInput.text.toString().trim()
+        val oxygenLevel = oxygenLevelInput.text.toString().trim()
         val medication = medicationInput.text.toString().trim()
         val description = descriptionInput.text.toString().trim()
 
@@ -336,6 +460,10 @@ class SendForm : BaseActivity(), RecognitionListener {
         if (heartRate.isNotEmpty()) content.append("Heart Rate: $heartRate bpm\n")
         if (respiratoryRate.isNotEmpty()) content.append("Respiratory Rate: $respiratoryRate breaths/min\n")
         if (temperature.isNotEmpty()) content.append("Body Temperature: ${temperature}F\n")
+        if (oxygenLevel.isNotEmpty()) {
+            val formattedO2 = if (oxygenLevel.endsWith("%")) oxygenLevel else "$oxygenLevel%"
+            content.append("Oxygen Level: $formattedO2\n")
+        }
         if (medication.isNotEmpty()) content.append("Medication: $medication\n")
         if (description.isNotEmpty()) content.append("Description: $description\n")
         content.append("\n==================\n")
@@ -347,7 +475,8 @@ class SendForm : BaseActivity(), RecognitionListener {
         try {
             generatedFileName = fileName
             showPreview(fileName)
-            Toast.makeText(this, "Record ready for NFC transfer", Toast.LENGTH_SHORT).show()
+            val transport = if (TransferModeStore.isWifiDirect(this)) "Wi-Fi Direct" else "NFC"
+            Toast.makeText(this, "Record ready for $transport transfer", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(this, "Error generating file: ${e.message}", Toast.LENGTH_SHORT).show()
         }
@@ -367,6 +496,14 @@ class SendForm : BaseActivity(), RecognitionListener {
 
     private fun sendViaNfc() {
         val fileName = generatedFileName ?: return
+        if (TransferModeStore.isWifiDirect(this)) {
+            MyHostApduService.setFileForTransfer(fileContent.toByteArray(Charsets.UTF_8), "text/plain")
+            NursePatientManager(this).addSessionRecord(fileContent, fileName)
+            startActivity(Intent(this, WifiDirectTransferActivity::class.java).apply {
+                putExtra(WifiDirectTransferActivity.EXTRA_DIRECTION, WifiDirectTransferActivity.DIRECTION_SEND)
+            })
+            return
+        }
         val intent = Intent(this, SendDocumentActivity::class.java)
         intent.putExtra("FILE_NAME", fileName)
         intent.putExtra("FILE_CONTENT", fileContent)
@@ -374,7 +511,11 @@ class SendForm : BaseActivity(), RecognitionListener {
     }
 
     override fun onDestroy() {
+        stopActiveVoiceInput()
         super.onDestroy()
-        try { speechRecognizer.destroy() } catch (e: Exception) {}
+        try {
+            speechRecognizer.destroy()
+        } catch (_: Exception) {
+        }
     }
 }

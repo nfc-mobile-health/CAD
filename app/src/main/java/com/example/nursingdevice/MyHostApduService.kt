@@ -7,10 +7,19 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import java.nio.ByteBuffer
+import java.security.PublicKey
 import java.util.Arrays
 import kotlin.math.min
 
 data class FileData(val name: String, val content: ByteArray)
+data class TransferSnapshot(
+    val mode: String,
+    val text: String?,
+    val fileContent: ByteArray?,
+    val fileMimeType: String?,
+    val appendedFile: ByteArray?,
+    val appendedFileName: String
+)
 
 class MyHostApduService : HostApduService() {
 
@@ -25,8 +34,14 @@ class MyHostApduService : HostApduService() {
     // NSE-AA auth state
     private var sessionKey: ByteArray? = null
     private var isAuthenticated = false
-    private var serverNonce: ByteArray? = null
-    private var serverVirtualId: ByteArray? = null
+    // Phase 3: peer's public key, extracted from its certificate during cert exchange.
+    private var peerPublicKey: PublicKey? = null
+    // Chunked-APDU reassembly for the auth phase (AUTH_CRT / AUTH_KEY / AUTH_SIG) and
+    // chunked serving of our own cert (AUTH_CRG). Needed because some controllers
+    // (e.g. Galaxy Tab Active5) can't receive extended-length APDUs in HCE mode.
+    private var chunkedCmdTag: String? = null
+    private val chunkedBuffer = java.io.ByteArrayOutputStream()
+    private var certSendOffset = 0
 
     companion object {
         private var sharedTransferMode = "NONE"
@@ -69,6 +84,16 @@ class MyHostApduService : HostApduService() {
             sharedAppendedFile = null
             sharedCurrentFileName = "appended_data.dat"
         }
+
+        fun snapshotTransferState(): TransferSnapshot =
+            TransferSnapshot(
+                mode = sharedTransferMode,
+                text = sharedTextContent,
+                fileContent = sharedFileContent,
+                fileMimeType = sharedFileMimeType,
+                appendedFile = sharedAppendedFile,
+                appendedFileName = sharedCurrentFileName
+            )
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -79,19 +104,46 @@ class MyHostApduService : HostApduService() {
         }
     }
 
+    /**
+     * Reassemble a chunked auth command ([cmd(8)][flag(1)][chunk]). Returns null
+     * while more chunks are pending (caller acks with SELECT_OK_SW), or the fully
+     * assembled payload on the final chunk. Switching to a different command tag
+     * discards any half-finished buffer from an interrupted exchange.
+     */
+    private fun reassembleChunks(cmdName: String, commandApdu: ByteArray): ByteArray? {
+        if (chunkedCmdTag != cmdName) {
+            chunkedCmdTag = cmdName
+            chunkedBuffer.reset()
+        }
+        val flag = commandApdu[8]
+        chunkedBuffer.write(commandApdu, 9, commandApdu.size - 9)
+        val last = flag == CryptoUtils.AUTH_CHUNK_LAST
+        Log.d("HCE_AUTH", "reassemble[$cmdName]: rxApduLen=${commandApdu.size} chunk=${commandApdu.size - 9} last=$last total=${chunkedBuffer.size()}")
+        if (!last) return null
+        val payload = chunkedBuffer.toByteArray()
+        chunkedBuffer.reset()
+        chunkedCmdTag = null
+        return payload
+    }
+
     override fun processCommandApdu(commandApdu: ByteArray, extras: Bundle?): ByteArray {
         // ===== NSE-AA Step 1: SELECT — Generate and send challenge =====
         if (Arrays.equals(commandApdu, Utils.SELECT_APD)) {
             isAuthenticated = false
             sessionKey = null
-            serverNonce = null
-            serverVirtualId = null
+            tempEncryptedKey = null
+            peerPublicKey = null
             fileChunkOffset = 0
+            chunkedCmdTag = null
+            chunkedBuffer.reset()
+            certSendOffset = 0
 
             transferMode = sharedTransferMode
             textContent = sharedTextContent
             fileContent = sharedFileContent
             fileMimeType = sharedFileMimeType
+            singleAppendedFile = sharedAppendedFile
+            currentFileName = sharedCurrentFileName
 
             // Generate challenge per NSE-AA protocol (Table II, Step 2)
             serverNonce = CryptoUtils.generateNonce()
@@ -107,30 +159,75 @@ class MyHostApduService : HostApduService() {
             return Utils.concatArrays(serverNonce!!, t1, Utils.SELECT_OK_SW)
         }
 
-        // ===== NSE-AA Step 2: AUTH_RESP — Verify reader, derive session key K_S =====
-        val cmdResp = CryptoUtils.CMD_AUTH_RESP
-        if (commandApdu.size > cmdResp.size &&
-            commandApdu.take(cmdResp.size).toByteArray().contentEquals(cmdResp)) {
+        // Phase 3: certificate exchange (reader -> card). The reader uploads its cert
+        // in chunks; on the final chunk we verify it against our CA and remember its
+        // public key. The reader then pulls our cert in chunks via AUTH_CRG.
+        if (CryptoUtils.CERT_AUTH_ENABLED && commandApdu.size > 8 &&
+            Arrays.equals(commandApdu.take(8).toByteArray(), CryptoUtils.CMD_AUTH_SEND_CERT)) {
+            val myCert = CryptoUtils.getMyCertificatePem()
+            if (myCert == null) {
+                notifyUI("Cert exchange failed: no credential on this device — log in with your PIN")
+                return Utils.FILE_NOT_READY_SW
+            }
+            val peerCertBytes = reassembleChunks("AUTH_CRT", commandApdu) ?: return Utils.SELECT_OK_SW
+            try {
+                peerPublicKey = CryptoUtils.verifyPeerCert(String(peerCertBytes, Charsets.UTF_8))
+            } catch (e: PeerCertException) {
+                notifyUI("Peer cert rejected: ${e.message}")
+                return Utils.FILE_NOT_READY_SW
+            }
+            certSendOffset = 0
+            notifyUI("Certificates exchanged")
+            return Utils.SELECT_OK_SW
+        }
 
-            val storedNonce = serverNonce
-            val storedVirtualId = serverVirtualId
-            if (storedNonce == null || storedVirtualId == null) {
-                notifyUI("Error: Auth response without challenge")
+        // Phase 3: serve our own cert to the reader, one chunk per AUTH_CRG command.
+        if (CryptoUtils.CERT_AUTH_ENABLED && Arrays.equals(commandApdu, CryptoUtils.CMD_AUTH_GET_CERT)) {
+            val myCert = CryptoUtils.getMyCertificatePem()?.toByteArray(Charsets.UTF_8)
+            if (myCert == null) {
+                notifyUI("Cert exchange failed: no credential on this device — log in with your PIN")
+                return Utils.FILE_NOT_READY_SW
+            }
+            val end = min(certSendOffset + CryptoUtils.AUTH_CHUNK_SIZE, myCert.size)
+            val flag = if (end == myCert.size) CryptoUtils.AUTH_CHUNK_LAST else CryptoUtils.AUTH_CHUNK_MORE
+            val chunk = myCert.copyOfRange(certSendOffset, end)
+            Log.d("HCE_AUTH", "serveCert -> chunk from $certSendOffset..$end of ${myCert.size} last=${end == myCert.size}")
+            certSendOffset = if (end == myCert.size) 0 else end
+            return Utils.concatArrays(byteArrayOf(flag), chunk, Utils.SELECT_OK_SW)
+        }
+
+        if (commandApdu.size > 8 && Arrays.equals(commandApdu.take(8).toByteArray(), CryptoUtils.CMD_AUTH_SEND_KEY)) {
+            tempEncryptedKey = reassembleChunks("AUTH_KEY", commandApdu) ?: return Utils.SELECT_OK_SW
+            notifyUI("Step 2: Key Received")
+            return Utils.SELECT_OK_SW
+        }
+
+        if (commandApdu.size > 8 && Arrays.equals(commandApdu.take(8).toByteArray(), CryptoUtils.CMD_AUTH_SEND_SIG)) {
+            val signature = reassembleChunks("AUTH_SIG", commandApdu) ?: return Utils.SELECT_OK_SW
+
+            if (tempEncryptedKey == null) {
+                notifyUI("Error: Signature without Key")
                 return Utils.FILE_NOT_READY_SW
             }
 
             try {
-                val payload = commandApdu.copyOfRange(cmdResp.size, commandApdu.size)
-                val idVR = payload.copyOfRange(0, 16)
-                val nonceR = payload.copyOfRange(16, 32)
-                val t3 = payload.copyOfRange(payload.size - 32, payload.size)
-                val t2 = payload.copyOfRange(32, payload.size - 32)
+                // Phase 3: verify with the peer's cert key + decrypt with our own
+                // credential; fall back to the hardcoded pair when cert-auth is off.
+                val verifyKey = if (CryptoUtils.CERT_AUTH_ENABLED) peerPublicKey else CryptoUtils.getOtherPublicKey()
+                if (verifyKey == null) {
+                    notifyUI("Auth Failed: certificate not exchanged")
+                    return Utils.FILE_NOT_READY_SW
+                }
+                val isValid = CryptoUtils.rsaVerify(tempEncryptedKey!!, signature, verifyKey)
 
-                // Decrypt T2: E(K_UD, pwb_R(32) || N_R(16) || N_S(16))
-                val t2Plain = CryptoUtils.aesDecrypt(t2, CryptoUtils.getKUD())
-                val pwbR = t2Plain.copyOfRange(0, 32)
-                val nR = t2Plain.copyOfRange(32, 48)
-                val nS = t2Plain.copyOfRange(48, 64)
+                if (isValid) {
+                    val myPriv = if (CryptoUtils.CERT_AUTH_ENABLED) CryptoUtils.getSessionPrivateKey() else CryptoUtils.getMyPrivateKey()
+                    if (myPriv == null) {
+                        notifyUI("Auth Failed: no credential on this device")
+                        return Utils.FILE_NOT_READY_SW
+                    }
+                    sessionKey = CryptoUtils.rsaDecrypt(tempEncryptedKey!!, myPriv)
+                    isAuthenticated = true
 
                 // Verify reader's identity via password-hash
                 if (!pwbR.contentEquals(CryptoUtils.OTHER_PWB)) {
@@ -260,6 +357,7 @@ class MyHostApduService : HostApduService() {
     }
 
     override fun onDeactivated(reason: Int) {
+        peerPublicKey = null
         if (reason != DEACTIVATION_LINK_LOSS) {
             resetTransferState()
         }

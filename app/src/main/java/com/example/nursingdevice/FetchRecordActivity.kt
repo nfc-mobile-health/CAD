@@ -70,52 +70,31 @@ class FetchRecordActivity : BaseActivity(), NfcAdapter.ReaderCallback {
                 throw IOException("AID selection / challenge failed.")
             logStep("Step 2: Challenge Received")
 
-            val serverNonce = response.copyOfRange(0, 16)
-            val t1 = response.copyOfRange(16, response.size - 2)
+            // Phase 3: exchange certificates for the peer public key + our private key.
+            val peerPublicKey = if (CryptoUtils.CERT_AUTH_ENABLED) {
+                NfcAuth.exchangeCerts(isoDep).also { logStep("Step 2b: Certificates verified") }
+            } else CryptoUtils.getOtherPublicKey()
+            val myPrivateKey = if (CryptoUtils.CERT_AUTH_ENABLED) {
+                CryptoUtils.getSessionPrivateKey() ?: throw IOException("No credential — log in with your PIN.")
+            } else CryptoUtils.getMyPrivateKey()
 
-            val t1Plain = CryptoUtils.aesDecrypt(t1, CryptoUtils.getKUD())
-            val serverVirtualId = t1Plain.copyOfRange(0, 16)
-            val serverNonceFromT1 = t1Plain.copyOfRange(16, 32)
+            sessionKey = CryptoUtils.generateSessionKey()
+            val encryptedKey = CryptoUtils.rsaEncrypt(sessionKey!!, peerPublicKey)
+            val signature = CryptoUtils.rsaSign(encryptedKey, myPrivateKey)
 
-            if (!serverNonceFromT1.contentEquals(serverNonce))
-                throw IOException("Challenge nonce mismatch")
-            val expectedVId = CryptoUtils.computeOtherVirtualIdentity(serverNonce)
-            if (!serverVirtualId.contentEquals(expectedVId))
-                throw IOException("Server identity verification failed")
-            logStep("Step 3: Server Identity Verified")
+            // Chunked so the command never exceeds the peer's HCE receive limit.
+            var authRes = NfcAuth.sendChunked(isoDep, CryptoUtils.CMD_AUTH_SEND_KEY, encryptedKey)
+            if (!authRes.isSuccess()) throw IOException("Auth Step 1 failed.")
+            logStep("Step 3: Session Key Sent")
 
-            // Step 2: Build AUTH_RESP
-            val readerNonce = CryptoUtils.generateNonce()
-            val readerVirtualId = CryptoUtils.generateMyVirtualIdentity(readerNonce)
+            authRes = NfcAuth.sendChunked(isoDep, CryptoUtils.CMD_AUTH_SEND_SIG, signature)
+            if (!authRes.isSuccess()) throw IOException("Auth Step 2 failed.")
+            logStep("Step 4: Signature Sent")
 
-            val t2 = CryptoUtils.aesEncrypt(
-                CryptoUtils.MY_PWB + readerNonce + serverNonce,
-                CryptoUtils.getKUD()
-            )
-            sessionKey = CryptoUtils.deriveSessionKey(
-                CryptoUtils.MY_PWB, CryptoUtils.OTHER_PWB, readerNonce, serverNonce
-            )
-            val t3 = CryptoUtils.hmacSha256(sessionKey!!,
-                readerVirtualId + readerNonce + serverVirtualId + serverNonce)
-
-            val authCmd = Utils.concatArrays(
-                CryptoUtils.CMD_AUTH_RESP, readerVirtualId, readerNonce, t2, t3
-            )
-            val authRes = isoDep.transceive(authCmd)
-            if (!authRes.isSuccess()) throw IOException("AUTH_RESP rejected.")
-            logStep("Step 4: Auth Response Sent")
-
-            // Step 3: Verify mutual auth confirmation
-            val t4 = authRes.copyOfRange(0, authRes.size - 2)
-            val t4Plain = CryptoUtils.aesDecrypt(t4, sessionKey!!)
-            val authOk = String(t4Plain.copyOfRange(0, 7), Charsets.UTF_8)
-            val serverPwb = t4Plain.copyOfRange(7, 39)
-            val echoedNonce = t4Plain.copyOfRange(39, 55)
-
-            if (authOk != "AUTH_OK" ||
-                !serverPwb.contentEquals(CryptoUtils.OTHER_PWB) ||
-                !echoedNonce.contentEquals(readerNonce)) {
-                throw IOException("NSE-AA mutual authentication failed")
+            val decryptedAck = CryptoUtils.xorEncryptDecrypt(authRes.copyOfRange(0, authRes.size - 2), sessionKey!!)
+            if (String(decryptedAck, Charsets.UTF_8) != "AUTH_OK") {
+                throw IOException("Authentication rejected by peer — signature/credential mismatch " +
+                    "(is the other device logged in and registered under the same CA?).")
             }
 
             runOnUiThread { statusTextView?.text = "Downloading Data..." }

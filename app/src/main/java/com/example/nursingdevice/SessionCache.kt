@@ -11,6 +11,10 @@ object SessionCache {
     var currentPatientAge: String = ""
     var currentPatientGender: String = ""
     var currentPatientBloodType: String = ""
+    var currentPatientSugar: String = ""
+    var currentPatientHeight: String = ""
+    var currentPatientWeight: String = ""
+    var currentPatientOxygenLevel: String = ""
     var currentPatientId: String = ""
 
     // Stores all the reports generated during this app session
@@ -27,6 +31,10 @@ object SessionCache {
             currentPatientAge = jsonObject.optString("age", "N/A")
             currentPatientGender = jsonObject.optString("gender", "N/A")
             currentPatientBloodType = jsonObject.optString("bloodType", "N/A")
+            currentPatientSugar = jsonObject.optString("sugar", "")
+            currentPatientHeight = jsonObject.optString("height", "")
+            currentPatientWeight = jsonObject.optString("weight", "")
+            currentPatientOxygenLevel = jsonObject.optString("oxygenLevel", "")
             currentPatientId = jsonObject.optString("patientId", "N/A")
 
             Log.d("SessionCache", "Successfully parsed JSON for patient: $currentPatientName")
@@ -60,6 +68,10 @@ object SessionCache {
             currentPatientAge = ""
             currentPatientGender = ""
             currentPatientBloodType = ""
+            currentPatientSugar = ""
+            currentPatientHeight = ""
+            currentPatientWeight = ""
+            currentPatientOxygenLevel = ""
             currentPatientId = ""
             return
         }
@@ -68,6 +80,10 @@ object SessionCache {
         currentPatientAge = patient.age.toString()
         currentPatientGender = patient.gender
         currentPatientBloodType = patient.bloodType
+        currentPatientSugar = patient.sugar
+        currentPatientHeight = patient.height
+        currentPatientWeight = patient.weight
+        currentPatientOxygenLevel = patient.oxygenLevel
         currentPatientId = patient.patientId
     }
 
@@ -81,6 +97,10 @@ object SessionCache {
         currentPatientAge = ""
         currentPatientGender = ""
         currentPatientBloodType = ""
+        currentPatientSugar = ""
+        currentPatientHeight = ""
+        currentPatientWeight = ""
+        currentPatientOxygenLevel = ""
         currentPatientId = ""
         sessionHistory.clear()
     }
