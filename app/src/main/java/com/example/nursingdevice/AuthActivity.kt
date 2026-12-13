@@ -81,7 +81,7 @@ class AuthActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repo.login(nurseId).fold(
                 onSuccess = { data ->
-                    manager.saveNurse(Nurse(name = data.name, id = data.nurseId))
+                    manager.saveNurseData(data)
                     Toast.makeText(this@AuthActivity, "Welcome, ${data.name}!", Toast.LENGTH_SHORT).show()
                     goToMain()
                 },
@@ -97,9 +97,9 @@ class AuthActivity : AppCompatActivity() {
         val nurseId = nurseIdInput.text.toString().trim()
         val name    = nameInput.text.toString().trim()
         val age     = ageInput.text.toString().trim().toIntOrNull()
-        val gender  = genderInput.text.toString().trim().ifEmpty { null }
+        val gender  = genderInput.text.toString().trim().takeIf { it.isNotBlank() }
         val poc     = pocValues[pocSpinner.selectedItemPosition]
-        val contact = contactInput.text.toString().trim().ifEmpty { null }
+        val contact = contactInput.text.toString().trim().takeIf { it.isNotBlank() }
 
         if (nurseId.isEmpty() || name.isEmpty()) {
             Toast.makeText(this, "Nurse ID and Name are required", Toast.LENGTH_SHORT).show()
@@ -110,7 +110,7 @@ class AuthActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repo.register(nurseId, name, age, gender, poc, contact).fold(
                 onSuccess = { data ->
-                    manager.saveNurse(Nurse(name = data.name, id = data.nurseId))
+                    manager.saveNurseData(data)
                     Toast.makeText(this@AuthActivity, "Registered as ${data.name}", Toast.LENGTH_SHORT).show()
                     goToMain()
                 },
