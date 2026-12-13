@@ -2,6 +2,7 @@ package com.example.cad
 
 import com.example.cad.nfc.InMemoryCardTransport
 import com.example.cad.nfc.MCardReader
+import com.example.cad.protocol.BasicInfoCodec
 import com.example.cad.protocol.BloodPressure
 import com.example.cad.protocol.MedicalRecord
 import com.example.cad.protocol.RecordCodec
@@ -113,7 +114,7 @@ class Phase2ProtocolTest {
         val reader = MCardReader(transport)
         val v1 = hexToBytes(v1Hex)
 
-        val ok = reader.writeAndVerify(v1)
+        val ok = reader.writeAndVerify(v1, BasicInfoCodec.decode(basicInfo))
         assertTrue(ok)
     }
 

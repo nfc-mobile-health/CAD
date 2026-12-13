@@ -80,6 +80,7 @@
     <string name="save_instruction">Hold phones together. This takes a few seconds.</string>
     <string name="save_problem_mismatch">The note was not saved. Hold the phones together and press Save again.</string>
     <string name="save_problem_failed">Could not write to card. Try once more.</string>
+    <string name="save_problem_wrong_patient">This card belongs to a different patient. The note was not saved. Tap the card of the patient you scanned.</string>
     <string name="btn_save_again">Save again</string>
 
     <string name="saved_title">Saved to %1$s’s card</string>

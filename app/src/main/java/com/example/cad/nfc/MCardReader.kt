@@ -6,6 +6,9 @@ import com.example.cad.protocol.Apdu
 import com.example.cad.protocol.BasicInfoCodec
 import com.example.cad.protocol.PatientBasicInfo
 
+/** The card tapped to save belongs to a different patient than the note. */
+class WrongPatientException : RuntimeException("Card belongs to a different patient")
+
 class MCardReader(private val transport: CardTransport) {
     var activeSession: SecureSession? = null
 
@@ -96,11 +99,11 @@ class MCardReader(private val transport: CardTransport) {
     /**
      * Writes a record blob to the card and verifies it by reading back the newest record.
      * Returns true if the read-back record matches the written blob byte-for-byte.
+     * Throws [WrongPatientException], writing nothing, unless the card holds [patient]'s basic info.
      */
-    suspend fun writeAndVerify(blob: ByteArray): Boolean {
-        if (activeSession == null) {
-            requireSuccess(transport.exchange(Apdu.SELECT))
-        }
+    suspend fun writeAndVerify(blob: ByteArray, patient: PatientBasicInfo): Boolean {
+        // the save tap can be a different card from the one scanned
+        if (readPatient() != patient) throw WrongPatientException()
         addRecord(blob)
         val page = getRecords(startIndex = 0)
         if (page.records.isEmpty()) return false

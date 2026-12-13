@@ -80,6 +80,7 @@
     <string name="save_instruction">फ़ोन साथ रखें। इसमें कुछ सेकंड लगेंगे।</string>
     <string name="save_problem_mismatch">नोट सेव नहीं हुआ। फ़ोन साथ रखें और फिर सेव दबाएँ।</string>
     <string name="save_problem_failed">कार्ड पर लिखा नहीं जा सका। एक बार फिर कोशिश करें।</string>
+    <string name="save_problem_wrong_patient">यह किसी दूसरे मरीज़ का कार्ड है। नोट सेव नहीं हुआ। जिस मरीज़ का कार्ड स्कैन किया था, वही कार्ड लगाएँ।</string>
     <string name="btn_save_again">फिर सेव करें</string>
 
     <string name="saved_title">%1$s के कार्ड पर सेव हो गया</string>

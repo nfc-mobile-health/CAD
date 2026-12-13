@@ -6,6 +6,8 @@ import com.example.cad.crypto.CardLockedException
 import com.example.cad.crypto.TestPki
 import com.example.cad.nfc.InMemoryCardTransport
 import com.example.cad.nfc.MCardReader
+import com.example.cad.nfc.WrongPatientException
+import com.example.cad.protocol.BasicInfoCodec
 import com.example.cad.protocol.Apdu
 import com.example.cad.protocol.BloodGroup
 import com.example.cad.protocol.Gender
@@ -24,6 +26,7 @@ import java.time.LocalDate
 class Phase3ProtocolTest {
 
     private val sampleBasicInfoBlock = hexToBytes("104C67450741562D323034310A41736861205665726D61")
+    private val asha = BasicInfoCodec.decode(sampleBasicInfoBlock)
 
     @Test
     fun readerAuthenticatesAndReadsPatientOverSecureSession() = runBlocking {
@@ -76,7 +79,7 @@ class Phase3ProtocolTest {
 
         // Write V1 record blob
         val v1Blob = hexToBytes("3D0E3F6C044E313031503C46500C466576657220322064617973")
-        val verified = reader.writeAndVerify(v1Blob)
+        val verified = reader.writeAndVerify(v1Blob, asha)
         assertTrue("writeAndVerify must succeed over secure session", verified)
 
         // Read all records over secure session
@@ -168,8 +171,22 @@ class Phase3ProtocolTest {
         val transport = InMemoryCardTransport(sampleBasicInfoBlock, requireSecureSession = true)
         val reader = MCardReader(transport)
         reader.authenticate()
-        for (i in 1..11) assertTrue(reader.writeAndVerify(byteArrayOf(0x24, i.toByte())))
+        for (i in 1..11) assertTrue(reader.writeAndVerify(byteArrayOf(0x24, i.toByte()), asha))
         assertEquals(10, reader.readAllRecords().size)
+    }
+
+    @Test
+    fun saveToADifferentPatientsCardWritesNothing() = runBlocking {
+        val transport = InMemoryCardTransport(sampleBasicInfoBlock, requireSecureSession = true)
+        val reader = MCardReader(transport)
+        reader.authenticate()
+        val someoneElse = asha.copy(patientId = "AV-2042")
+        try {
+            reader.writeAndVerify(byteArrayOf(0x24, 1), someoneElse)
+            fail("Expected WrongPatientException")
+        } catch (_: WrongPatientException) {
+        }
+        assertEquals(0, reader.readAllRecords().size)
     }
 
     private fun hexToBytes(hex: String): ByteArray {

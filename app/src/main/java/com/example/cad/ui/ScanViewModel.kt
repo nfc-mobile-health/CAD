@@ -10,6 +10,7 @@ import com.example.cad.crypto.CardLockedException
 import com.example.cad.nfc.CardTransportException
 import com.example.cad.nfc.IsoDepCardTransport
 import com.example.cad.nfc.MCardReader
+import com.example.cad.nfc.WrongPatientException
 import com.example.cad.protocol.BloodPressure
 import com.example.cad.protocol.MedicalRecord
 import com.example.cad.protocol.PatientBasicInfo
@@ -360,8 +361,8 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
             val transport = IsoDepCardTransport(isoDep)
             try {
                 val reader = MCardReader(transport)
-                reader.authenticate()
-                val verified = reader.writeAndVerify(screen.blob)
+                authenticate(reader)
+                val verified = reader.writeAndVerify(screen.blob, screen.patient)
                 if (verified) {
                     recordStore.saveNote(screen.patient.patientId, screen.blob)
                     refreshPendingCount()
@@ -375,6 +376,8 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
                 _saveState.value = SaveState.Problem(com.example.cad.R.string.auth_refused)
             } catch (_: CardLockedException) {
                 _saveState.value = SaveState.Problem(com.example.cad.R.string.card_locked)
+            } catch (_: WrongPatientException) {
+                _saveState.value = SaveState.Problem(com.example.cad.R.string.save_problem_wrong_patient)
             } catch (_: Exception) {
                 _saveState.value = SaveState.Problem(com.example.cad.R.string.save_problem_failed)
             } finally {
