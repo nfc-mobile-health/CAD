@@ -20,6 +20,7 @@ import com.example.cad.protocol.BloodPressure
 import com.example.cad.protocol.MedicalRecord
 import com.example.cad.protocol.PatientBasicInfo
 import com.example.cad.protocol.RecordCodec
+import com.example.cad.storage.CloudUpload
 import com.example.cad.storage.RecordStore
 import com.example.cad.storage.SQLiteRecordStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +33,7 @@ sealed interface CadScreen {
     data object Home : CadScreen
     data object Scan : CadScreen
     data object Register : CadScreen
+    data object Upload : CadScreen
     data class PatientFound(val patient: PatientBasicInfo) : CadScreen
     data class VitalsForm(val patient: PatientBasicInfo) : CadScreen
     data class ReviewNote(
@@ -320,6 +322,18 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     fun openRegister() {
         _screen.value = CadScreen.Register
     }
+
+    fun openUpload() {
+        _screen.value = CadScreen.Upload
+    }
+
+    /** Returns how many notes went up; the pending count is refreshed even when it throws partway. */
+    suspend fun uploadPending(server: String, nurseId: String, pin: String): Int =
+        try {
+            CloudUpload.uploadPending(recordStore, server, nurseId, pin)
+        } finally {
+            refreshPendingCount()
+        }
 
     fun navigateToHome() {
         _formState.value = VitalsFormState()

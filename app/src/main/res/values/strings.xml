@@ -102,4 +102,11 @@
     <string name="label_admin_token">Admin token</string>
     <string name="register_busy">Making this phone\'s key and registering it. This can take up to 15 seconds.</string>
     <string name="btn_register">Register</string>
+    <string name="btn_upload">Upload</string>
+    <string name="upload_title">Upload notes</string>
+    <string name="upload_help">Sends the notes waiting on this phone to Nursing-Backend. Each note stays on the phone, marked uploaded.</string>
+    <string name="label_backend_server">Nursing-Backend address, like https://nursing.example.org</string>
+    <string name="label_nurse_id">Nurse ID</string>
+    <string name="label_pin">PIN</string>
+    <string name="upload_busy">Uploading…</string>
 </resources>

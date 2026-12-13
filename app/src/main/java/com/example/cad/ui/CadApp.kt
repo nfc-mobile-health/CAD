@@ -89,8 +89,14 @@ fun CadApp(viewModel: ScanViewModel) {
             pendingCount = pendingCount,
             onScan = viewModel::startScan,
             onRegister = viewModel::openRegister,
+            onUpload = viewModel::openUpload,
         )
         CadScreen.Register -> RegisterScreen(onDone = viewModel::navigateToHome)
+        CadScreen.Upload -> UploadScreen(
+            defaultNurseId = viewModel.currentHpId,
+            onUpload = viewModel::uploadPending,
+            onDone = viewModel::navigateToHome,
+        )
         CadScreen.Scan -> ScanScreen(
             state = scanState,
             onCancel = viewModel::cancelScan,
@@ -243,6 +249,7 @@ private fun HomeScreen(
     pendingCount: Int,
     onScan: () -> Unit,
     onRegister: () -> Unit,
+    onUpload: () -> Unit,
 ) = Screen {
     Text(stringResource(R.string.home_title), style = MaterialTheme.typography.headlineLarge)
     Spacer(Modifier.height(20.dp))
@@ -270,6 +277,9 @@ private fun HomeScreen(
                     else stringResource(R.string.saved_subtitle_multiple, pendingCount),
                     style = MaterialTheme.typography.labelLarge.copy(color = MapleColors.Ink),
                 )
+                TextButton(onUpload, Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.btn_upload), style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }
@@ -330,6 +340,48 @@ private fun RegisterScreen(onDone: () -> Unit) = Screen {
         error = null
         scope.launch {
             runCatching { Registration.register(context, server, token, deviceId.trim()) }
+                .onSuccess { onDone() }
+                .onFailure { error = it.message ?: it.toString(); busy = false }
+        }
+    }
+    TextButton(onDone, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        Text(stringResource(R.string.btn_back), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+// ── Upload Screen (pending notes to Nursing-Backend) ─────────────────────
+
+@Composable
+private fun UploadScreen(
+    defaultNurseId: String,
+    onUpload: suspend (server: String, nurseId: String, pin: String) -> Int,
+    onDone: () -> Unit,
+) = Screen {
+    val scope = rememberCoroutineScope()
+    var server by remember { mutableStateOf("") }
+    var nurseId by remember { mutableStateOf(defaultNurseId) }
+    var pin by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Text(stringResource(R.string.upload_title), style = MaterialTheme.typography.headlineLarge)
+    Spacer(Modifier.height(8.dp))
+    Text(stringResource(R.string.upload_help), style = MaterialTheme.typography.bodyMedium)
+    RegisterField(R.string.label_backend_server, server, { server = it }, KeyboardType.Uri)
+    RegisterField(R.string.label_nurse_id, nurseId, { nurseId = it.take(8) }, KeyboardType.Ascii)
+    RegisterField(R.string.label_pin, pin, { pin = it }, KeyboardType.NumberPassword, PasswordVisualTransformation())
+    Spacer(Modifier.height(16.dp))
+    when {
+        busy -> Text(stringResource(R.string.upload_busy), style = MaterialTheme.typography.bodyMedium)
+        error != null -> Text(error!!, style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.error))
+    }
+    Spacer(Modifier.height(16.dp))
+    PrimaryAction(R.string.btn_upload) {
+        if (busy) return@PrimaryAction
+        busy = true
+        error = null
+        scope.launch {
+            runCatching { onUpload(server, nurseId.trim(), pin) }
                 .onSuccess { onDone() }
                 .onFailure { error = it.message ?: it.toString(); busy = false }
         }

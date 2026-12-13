@@ -102,4 +102,11 @@
     <string name="label_admin_token">एडमिन टोकन</string>
     <string name="register_busy">इस फ़ोन की कुंजी बन रही है और रजिस्टर हो रहा है। इसमें 15 सेकंड तक लग सकते हैं।</string>
     <string name="btn_register">रजिस्टर करें</string>
+    <string name="btn_upload">अपलोड करें</string>
+    <string name="upload_title">नोट अपलोड करें</string>
+    <string name="upload_help">इस फ़ोन पर रुके हुए नोट Nursing-Backend पर भेजता है। हर नोट फ़ोन पर रहता है, अपलोड के रूप में चिह्नित।</string>
+    <string name="label_backend_server">Nursing-Backend का पता, जैसे https://nursing.example.org</string>
+    <string name="label_nurse_id">नर्स आईडी</string>
+    <string name="label_pin">पिन</string>
+    <string name="upload_busy">अपलोड हो रहा है…</string>
 </resources>
