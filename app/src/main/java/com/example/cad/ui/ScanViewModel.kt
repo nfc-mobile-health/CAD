@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.cad.crypto.AuthenticationException
+import com.example.cad.crypto.CadCrypto
 import com.example.cad.crypto.CardLockedException
 import com.example.cad.crypto.DeviceKey
 import com.example.cad.crypto.Registration
@@ -341,7 +342,12 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
 
     // startScan sends an unregistered phone to registration, so both are set by the time a card is tapped.
     private fun reader(transport: CardTransport) =
-        MCardReader(transport, checkNotNull(Registration.cert(getApplication())), checkNotNull(DeviceKey.privateKey()))
+        MCardReader(
+            transport,
+            checkNotNull(Registration.cert(getApplication())),
+            checkNotNull(DeviceKey.privateKey()),
+            CadCrypto.publicKey(CadCrypto.hex(CadCrypto.CA_MODULUS)),
+        )
 
     // The handlers map failures to UI states and drop the exception; log the reason first.
     private suspend fun authenticate(reader: MCardReader) = try {

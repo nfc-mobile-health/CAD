@@ -51,7 +51,7 @@ class SecureSession(private val kenc: ByteArray, private val kmac: ByteArray) {
             transport: CardTransport,
             cadCert: ByteArray,
             cadPrivateKey: PrivateKey,
-            caKey: PublicKey = CadCrypto.publicKey(CadCrypto.hex(TestPki.CA_MODULUS)),
+            caKey: PublicKey,
         ): SecureSession = try {
             val total = u16(chained(transport, Apdu.INS_AUTH1, cadCert))                 // message 1
             if (total != CadCrypto.CERT_LEN + 256) throw AuthenticationException("Unexpected message 2 length $total")

@@ -8,15 +8,17 @@ import com.example.cad.protocol.Apdu
 import com.example.cad.protocol.BasicInfoCodec
 import com.example.cad.protocol.PatientBasicInfo
 import java.security.PrivateKey
+import java.security.PublicKey
 
 /** The card tapped to save belongs to a different patient than the note. */
 class WrongPatientException : RuntimeException("Card belongs to a different patient")
 
 class MCardReader(
     private val transport: CardTransport,
-    // the test PKI defaults serve the unit tests; the app passes its registered cert and key
+    // the test PKI defaults serve the unit tests; the app passes its registered cert and key and the trusted CA
     private val cadCert: ByteArray = CadCrypto.hex(TestPki.CAD_CERT),
     private val cadKey: PrivateKey = CadCrypto.parsePrivateKey(TestPki.CAD_KEY_PEM),
+    private val caKey: PublicKey = CadCrypto.publicKey(CadCrypto.hex(TestPki.CA_MODULUS)),
 ) {
     var activeSession: SecureSession? = null
 
@@ -27,7 +29,7 @@ class MCardReader(
 
     suspend fun authenticate(): SecureSession {
         requireSuccess(transport.exchange(Apdu.SELECT))
-        val session = SecureSession.establish(transport, cadCert, cadKey)
+        val session = SecureSession.establish(transport, cadCert, cadKey, caKey)
         activeSession = session
         return session
     }

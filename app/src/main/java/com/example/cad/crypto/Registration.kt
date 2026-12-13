@@ -50,9 +50,9 @@ object Registration {
             }
         }
 
-    /** True if [cert] is signed by the trusted CA, has [role] and certifies [own]. */
-    fun certifies(cert: ByteArray, own: PublicKey, role: Int): Boolean {
-        val subject = CadCrypto.parseCert(cert, CadCrypto.publicKey(CadCrypto.hex(TestPki.CA_MODULUS)), role)
+    /** True if [cert] is signed by [ca], has [role] and certifies [own]. */
+    fun certifies(cert: ByteArray, own: PublicKey, role: Int, ca: PublicKey = CadCrypto.publicKey(CadCrypto.hex(CadCrypto.CA_MODULUS))): Boolean {
+        val subject = CadCrypto.parseCert(cert, ca, role)
         return (subject as RSAPublicKey?)?.modulus == (own as RSAPublicKey).modulus
     }
 }
