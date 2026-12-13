@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Nursing Device"
+rootProject.name = "CAD"
 include(":app")
  

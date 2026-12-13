@@ -1,23 +1,97 @@
 <resources>
     <string name="app_name">CAD</string>
-    <string name="servicedesc">Nursing Device HCE Service</string>
-    <string name="aiddescription">Nursing Device File and Text Transfer</string>
-    <string-array name="blood_groups">
-        <item>Select blood group</item>
-        <item>A+</item>
-        <item>A-</item>
-        <item>B+</item>
-        <item>B-</item>
-        <item>AB+</item>
-        <item>AB-</item>
-        <item>O+</item>
-        <item>O-</item>
-    </string-array>
+    <string name="home_title">Scan patient</string>
+    <string name="home_subtitle">Read a patient’s card before adding a note.</string>
+    <string name="scan_patient">Scan patient</string>
+    <string name="seen_today">Seen today</string>
+    <string name="no_patients_seen">No patients seen today.</string>
+    <string name="scan_title">Scan patient</string>
+    <string name="scan_waiting">Hold your phone against the patient’s phone or card.</string>
+    <string name="scan_working">Hold phones together. This takes a few seconds.</string>
+    <string name="scan_lost">Phones moved apart. Hold them together and try again.</string>
+    <string name="scan_timed_out">That took too long. Hold the phones still and try again.</string>
+    <string name="scan_not_supported">This card could not be read. Try once more.</string>
+    <string name="auth_refused">This card could not be checked. Try once more. If it keeps happening, the card may need setting up again.</string>
+    <string name="card_locked">The card is locked. Scan it again.</string>
+    <string name="try_again">Try again</string>
+    <string name="cancel">Cancel</string>
+    <string name="patient_found">Card found and checked</string>
+    <string name="patient_details">Patient details</string>
+    <string name="patient_id">Patient ID</string>
+    <string name="patient_id_value">Patient ID: %1$s</string>
+    <string name="age_years">%1$d years old</string>
+    <string name="gender">Gender</string>
+    <string name="blood_group">Blood group</string>
+    <string name="gender_male">Male</string>
+    <string name="gender_female">Female</string>
+    <string name="gender_non_binary">Non-binary</string>
+    <string name="gender_not_stated">Not stated</string>
+    <string name="blood_unknown">Unknown</string>
+    <string name="blood_a_positive">A+</string>
+    <string name="blood_a_negative">A-</string>
+    <string name="blood_b_positive">B+</string>
+    <string name="blood_b_negative">B-</string>
+    <string name="blood_ab_positive">AB+</string>
+    <string name="blood_ab_negative">AB-</string>
+    <string name="blood_o_positive">O+</string>
+    <string name="blood_o_negative">O-</string>
+    <string name="add_vitals">Add vitals</string>
+    <string name="past_notes">See past notes on this card</string>
+    <string name="scan_different">Scan a different patient</string>
+    <string name="token_ready">Ready</string>
+    <string name="token_working">Working</string>
+    <string name="token_done">Done</string>
+    <string name="token_problem">Problem</string>
+    <string name="nav_scan">Scan</string>
+    <string name="nav_upload">Upload</string>
+    <string name="nav_me">Me</string>
 
-    <string-array name="genders">
-        <item>Select gender</item>
-        <item>Male</item>
-        <item>Female</item>
-        <item>Other</item>
-    </string-array>
+    <!-- Phase 2: Vitals, Review, Save, Past Notes -->
+    <string name="step_scan">Scan</string>
+    <string name="step_vitals">Vitals</string>
+    <string name="step_save">Save</string>
+
+    <string name="vitals_title">Add vitals</string>
+    <string name="vitals_helper">Fill what you measured. Empty fields are left out.</string>
+    <string name="vitals_fill_at_least_one">Fill at least one field.</string>
+    <string name="label_bp">Blood pressure</string>
+    <string name="label_systolic">Top (systolic)</string>
+    <string name="label_diastolic">Bottom (diastolic)</string>
+    <string name="unit_mmhg">mmHg</string>
+    <string name="label_heart_rate">Heart rate</string>
+    <string name="unit_bpm">per minute</string>
+    <string name="label_temperature">Temperature</string>
+    <string name="label_medicines">Medicine given</string>
+    <string name="medicines_helper">Separate multiple medicines with semicolons</string>
+    <string name="label_notes">Notes</string>
+    <string name="mic_description">Voice input for %1$s</string>
+    <string name="voice_error">Didn’t catch that. Try again.</string>
+    <string name="btn_review_note">Review note</string>
+
+    <string name="dialog_leave_title">Leave without saving this note?</string>
+    <string name="dialog_leave_confirm">Leave</string>
+    <string name="dialog_stay">Stay</string>
+
+    <string name="review_title">Review note</string>
+    <string name="btn_edit">Edit</string>
+    <string name="btn_save_to_card">Save to patient’s card</string>
+
+    <string name="save_title">Save to card</string>
+    <string name="save_instruction">Hold phones together. This takes a few seconds.</string>
+    <string name="save_problem_mismatch">The note was not saved. Hold the phones together and press Save again.</string>
+    <string name="save_problem_failed">Could not write to card. Try once more.</string>
+    <string name="save_problem_wrong_patient">This card belongs to a different patient. The note was not saved. Tap the card of the patient you scanned.</string>
+    <string name="btn_save_again">Save again</string>
+
+    <string name="saved_title">Saved to %1$s’s card</string>
+    <string name="saved_subtitle_single">1 note waiting to upload</string>
+    <string name="saved_subtitle_multiple">%1$d notes waiting to upload</string>
+    <string name="btn_scan_next">Scan next patient</string>
+
+    <string name="past_notes_title">Past notes on this card</string>
+    <string name="past_notes_empty">No notes on this card yet.</string>
+    <string name="past_notes_loading">Reading notes from card…</string>
+    <string name="past_notes_tap_prompt">Hold phone against the card to read history.</string>
+    <string name="written_by">Written by %1$s</string>
+    <string name="btn_back">Back</string>
 </resources>
