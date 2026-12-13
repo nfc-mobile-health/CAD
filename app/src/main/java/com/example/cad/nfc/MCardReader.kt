@@ -1,15 +1,23 @@
 package com.example.cad.nfc
 
+import com.example.cad.crypto.CadCrypto
 import com.example.cad.crypto.CardLockedException
 import com.example.cad.crypto.SecureSession
+import com.example.cad.crypto.TestPki
 import com.example.cad.protocol.Apdu
 import com.example.cad.protocol.BasicInfoCodec
 import com.example.cad.protocol.PatientBasicInfo
+import java.security.PrivateKey
 
 /** The card tapped to save belongs to a different patient than the note. */
 class WrongPatientException : RuntimeException("Card belongs to a different patient")
 
-class MCardReader(private val transport: CardTransport) {
+class MCardReader(
+    private val transport: CardTransport,
+    // the test PKI defaults serve the unit tests; the app passes its registered cert and key
+    private val cadCert: ByteArray = CadCrypto.hex(TestPki.CAD_CERT),
+    private val cadKey: PrivateKey = CadCrypto.parsePrivateKey(TestPki.CAD_KEY_PEM),
+) {
     var activeSession: SecureSession? = null
 
     suspend fun select(): Boolean {
@@ -19,7 +27,7 @@ class MCardReader(private val transport: CardTransport) {
 
     suspend fun authenticate(): SecureSession {
         requireSuccess(transport.exchange(Apdu.SELECT))
-        val session = SecureSession.establish(transport)
+        val session = SecureSession.establish(transport, cadCert, cadKey)
         activeSession = session
         return session
     }

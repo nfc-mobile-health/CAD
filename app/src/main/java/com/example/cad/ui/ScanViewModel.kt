@@ -8,6 +8,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.cad.crypto.AuthenticationException
 import com.example.cad.crypto.CardLockedException
+import com.example.cad.crypto.DeviceKey
+import com.example.cad.crypto.Registration
+import com.example.cad.nfc.CardTransport
 import com.example.cad.nfc.CardTransportException
 import com.example.cad.nfc.IsoDepCardTransport
 import com.example.cad.nfc.MCardReader
@@ -126,6 +129,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startScan() {
+        if (Registration.cert(getApplication()) == null) return openRegister()
         _scanState.value = ScanState.Waiting
         _screen.value = CadScreen.Scan
     }
@@ -335,6 +339,10 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // startScan sends an unregistered phone to registration, so both are set by the time a card is tapped.
+    private fun reader(transport: CardTransport) =
+        MCardReader(transport, checkNotNull(Registration.cert(getApplication())), checkNotNull(DeviceKey.privateKey()))
+
     // The handlers map failures to UI states and drop the exception; log the reason first.
     private suspend fun authenticate(reader: MCardReader) = try {
         reader.authenticate().also { Log.i(IsoDepCardTransport.TAG, "Handshake OK") }
@@ -349,7 +357,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
             _scanState.value = ScanState.Working
             val transport = IsoDepCardTransport(isoDep)
             try {
-                val reader = MCardReader(transport)
+                val reader = reader(transport)
                 authenticate(reader)
                 val patient = reader.readPatient()
                 _seenToday.value = listOf(patient) + _seenToday.value.filterNot { it.patientId == patient.patientId }
@@ -374,7 +382,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
             _saveState.value = SaveState.Working
             val transport = IsoDepCardTransport(isoDep)
             try {
-                val reader = MCardReader(transport)
+                val reader = reader(transport)
                 authenticate(reader)
                 val verified = reader.writeAndVerify(screen.blob, screen.patient)
                 if (verified) {
@@ -405,7 +413,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
             _screen.value = screen.copy(isLoading = true, errorMessage = null)
             val transport = IsoDepCardTransport(isoDep)
             try {
-                val reader = MCardReader(transport)
+                val reader = reader(transport)
                 authenticate(reader)
                 val blobs = reader.readAllRecords()
                 val decoded = blobs.mapNotNull {

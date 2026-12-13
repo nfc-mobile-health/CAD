@@ -49,8 +49,8 @@ class SecureSession(private val kenc: ByteArray, private val kmac: ByteArray) {
         /** The paper's five messages, as the applet runs them (docs/mutual-auth.md section 2). */
         suspend fun establish(
             transport: CardTransport,
-            cadCert: ByteArray = CadCrypto.hex(TestPki.CAD_CERT),
-            cadPrivateKey: PrivateKey = CadCrypto.parsePrivateKey(TestPki.CAD_KEY_PEM),
+            cadCert: ByteArray,
+            cadPrivateKey: PrivateKey,
             caKey: PublicKey = CadCrypto.publicKey(CadCrypto.hex(TestPki.CA_MODULUS)),
         ): SecureSession = try {
             val total = u16(chained(transport, Apdu.INS_AUTH1, cadCert))                 // message 1
