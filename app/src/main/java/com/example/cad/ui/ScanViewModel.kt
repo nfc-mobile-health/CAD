@@ -3,6 +3,7 @@ package com.example.cad.ui
 import android.app.Application
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.cad.crypto.AuthenticationException
@@ -329,6 +330,14 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // The handlers map failures to UI states and drop the exception; log the reason first.
+    private suspend fun authenticate(reader: MCardReader) = try {
+        reader.authenticate().also { Log.i(IsoDepCardTransport.TAG, "Handshake OK") }
+    } catch (e: Exception) {
+        Log.w(IsoDepCardTransport.TAG, "Handshake failed", e)
+        throw e
+    }
+
     private fun handleScanTap(isoDep: IsoDep) {
         if (_scanState.value is ScanState.Working) return
         viewModelScope.launch {
@@ -336,7 +345,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
             val transport = IsoDepCardTransport(isoDep)
             try {
                 val reader = MCardReader(transport)
-                reader.authenticate()
+                authenticate(reader)
                 val patient = reader.readPatient()
                 _seenToday.value = listOf(patient) + _seenToday.value.filterNot { it.patientId == patient.patientId }
                 _screen.value = CadScreen.PatientFound(patient)
@@ -392,7 +401,7 @@ class ScanViewModel(application: Application) : AndroidViewModel(application) {
             val transport = IsoDepCardTransport(isoDep)
             try {
                 val reader = MCardReader(transport)
-                reader.authenticate()
+                authenticate(reader)
                 val blobs = reader.readAllRecords()
                 val decoded = blobs.mapNotNull {
                     runCatching { RecordCodec.decode(it) }.getOrNull()
